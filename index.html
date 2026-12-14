@@ -1,0 +1,604 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>HSLU Immersive Technologies</title>
+    <!-- small icon in the browser tab -->
+    <link rel="icon" type="image/svg+xml" href="favicon.svg">
+    <script crossorigin="anonymous" src="https://cdn.8thwall.com/web/aframe/8frame-1.3.0.min.js"></script>
+    <!-- library to play the animation -->
+    <script src="https://cdn.jsdelivr.net/npm/aframe-extras@7.0.0/dist/aframe-extras.min.js"></script>  
+    <script src="https://cdn.jsdelivr.net/npm/@8thwall/xrextras@1/dist/xrextras.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@8thwall/engine-binary@1/dist/xr.js" async crossorigin="anonymous" data-preload-chunks="slam"></script>
+    <script>
+      // wait until the 8th Wall is ready, then load the card target
+      const onxrloaded = () => {
+        fetch('image-targets/card.json')
+        .then((response) => response.json())
+        .then((target) => {
+          XR8.XrController.configure({ imageTargetData: [target] })
+        })
+      }
+      window.XR8 ? onxrloaded(): window.addEventListener('xrloaded', onxrloaded)
+    </script>
+    <script>
+      // list of buttons that were already played (like HashSet<string> in C#)
+      const playedButtons = new Set();
+      // full answers: start time of each subtitle line in seconds, and the length of the whole answer
+      const answers = {
+        'button-what-is-immersive': {
+          duration: 24,
+          lines: [
+            [0, "Immersive technologies aren't just one thing."],
+            [2.5, "But let me give you a few examples!"],
+            [4.8, "Maybe you've heard of AR, which stands for Augmented Reality."],
+            [7.9, "It's when you scan something and suddenly a little butterfly appears on your screen."],
+            [12.1, "So it blends your reality with something that only lives in the digital world."],
+            [16, "And have you heard of Virtual Reality?"],
+            [18.2, "That's when the whole world around you transforms into something completely new."],
+            [21.3, "Cool, right?"]
+          ]
+        },
+        'button-where-used': {
+          duration: 29.6,
+          lines: [
+            [0, "So many fields, you name it!"],
+            [1.9, "A lot of people think it's just for games, but that's not all."],
+            [5.2, "For example, doctors use VR to practice surgeries,"],
+            [8.8, "and companies use it to train their teams."],
+            [11, "And architects can walk through a house that doesn't even exist yet!"],
+            [14.6, "With AR, you can see how a new couch looks in your living room before you buy it,"],
+            [18.9, "or watch a historic site come to life."],
+            [21.9, "Not to mention all the beautiful art installations I bet you've seen around."],
+            [26.3, "You just didn't know they were called immersive tech!"]
+          ]
+        },
+        'button-what-learn': {
+          duration: 23.2,
+          lines: [
+            [0, "Our program helps you build the most important skills you need."],
+            [3.4, "We focus on game design, 3D modeling, UX design, math and programming."],
+            [8.1, "Speaking of the last two..."],
+            [9.4, "if you're worried they might be too hard for you, please don't be!"],
+            [13.2, "Our students manage just fine,"],
+            [15.3, "and the university gives you all the help you need."],
+            [18.3, "There are even math refresher courses you can take before the program starts!"]
+          ]
+        },
+        'button-how-study': {
+          duration: 25,
+          lines: [
+            [0, "Great question!"],
+            [1.5, "We have two ways to study at HSLU."],
+            [4, "The full-time program takes three years, and you study about four days a week."],
+            [8.1, "But if you'd love to keep working, no problem, you can choose our part-time option!"],
+            [12.8, "Our part-time students study two and a half days a week and finish the degree in four years."],
+            [17.8, "And they study exactly the same modules, together with the full-time students."],
+            [21.9, "It's just stretched over one more year!"]
+          ]
+        }
+      };
+      // stops the answer that is playing now with a short fade out
+      function stopAnswer(){
+        // stop the subtitle stopwatch of the old answer
+        clearInterval(window.currentTimer);
+        // the old answer was played so its button turns yellow
+        // hello has no button, so check it as well
+        if (window.currentButton) {
+          window.currentButton.setAttribute('color', '#FCC300');
+        }
+        window.currentButton = null;
+        window.onboardingPlaying = false;
+        // turn the old sound down in 10 small steps
+        const oldAudio = window.currentAudio;
+        let steps = 0;
+        const fade = setInterval(() => {
+          // the same sound was started again: stop fading, keep it playing
+          if (window.currentAudio === oldAudio) {
+            clearInterval(fade);
+            return;
+        }
+        steps++;
+        // Math.max (0, ...) means never lower than 0
+        oldAudio.volume = Math.max(0, 1 - steps * 0.1);
+        // after 10 steps it is silent: stop it
+        if (steps >= 10) {
+          clearInterval(fade);
+          oldAudio.pause();
+        }
+      }, 30);
+    }
+      // after all 4 answers: the robot says thanks (no subtitles) and the "Find out more" box appears
+      const callToActionDuration = 9.6; // seconds, length of call-to-action.mp3
+      function playCallToAction() {
+        window.ctaPlayed = true; // play the thanks only once
+        // the robot speaks without a button, like the hello,
+        // so a button press stops it softly (see stopAnswer)
+        window.onboardingPlaying = true;
+        document.querySelector('#robot').components['robot-anim'].startTalking();
+        const audio = document.querySelector('#audio-call-to-action');
+        audio.currentTime = 0;
+        audio.volume = 1;
+        // if the sound can't play, do nothing
+        audio.play().catch(() => {});
+        window.currentAudio = audio;
+        // show the box right away, while the robot says thanks
+        document.querySelector('#endBox').classList.add('show');
+        // after the sentence: robot back to Idle
+        setTimeout(() => {
+          // a button was pressed during the thanks: the new answer controls the robot now
+          if (!window.onboardingPlaying) {
+            return;
+          }
+          window.onboardingPlaying = false;
+          document.querySelector('#robot').components['robot-anim'].stopTalking();
+        }, callToActionDuration * 1000);
+      }
+      // our own component "question-button"
+      AFRAME.registerComponent('question-button',{
+        // init runs once at Start (like in Unity)
+        init: function () {
+          // this.el is the button the component is attached to
+          // listen for the click event
+          this.el.addEventListener('click', () => {
+            // the buttons are not shown yet: ignore taps
+            if (!window.buttonsReady){
+              return;
+            }
+            // the same button again while it's speaking: do nothing
+            if (window.currentButton === this.el) {
+              return;
+            }
+            // another answer or the hello message is still playing: stop it softly
+            if (window.currentButton || window.onboardingPlaying) {
+              stopAnswer();
+            }
+            window.currentButton = this.el;
+            document.querySelector('#robot').components['robot-anim'].startTalking();
+            playedButtons.add(this.el.id);
+
+            // the pressed button turns green (from HSLU style guide)
+            this.el.setAttribute('color', '#ADCA2A');
+            
+            // this button's answer from the list "answers"
+            const answer = answers[this.el.id];
+            const subtitles = document.querySelector('#subtitles');
+            
+            // find this button's sound
+            const audioId = this.el.id.replace('button-', 'audio-');
+            const audio = document.querySelector('#' + audioId);
+            // start from the beginning and play
+            audio.currentTime = 0;
+            // full volume (a fade out could have turned it down before)
+            audio.volume = 1;
+            // if the sound can't play, do nothing
+            audio.play().catch(() => {});
+            // remember this sound, to fade it out if another button is pressed
+            window.currentAudio = audio;
+
+            // show the first line right away
+            subtitles.textContent = answer.lines[0][1];
+            subtitles.classList.add('show');
+
+            // remember when the button was pressed
+            const startTime = Date.now();
+
+            // every 0.1 seconds check the time and show the right line
+            const timer = setInterval(() => {
+              // seconds since the button was pressed
+              const seconds = (Date.now() - startTime) / 1000;
+
+              // the answer is over: stop the timer, hide the subtitles
+              if (seconds >= answer.duration) {
+                clearInterval(timer);
+                subtitles.classList.remove('show');
+                this.el.setAttribute('color', '#FCC300');
+                window.currentButton = null;
+                document.querySelector('#robot').components['robot-anim'].stopTalking();
+                if (playedButtons.size === 4) {
+                  // first time: the robot says thanks, the box appears after it
+                  if (!window.ctaPlayed) {
+                    playCallToAction();
+                  } else {
+                    document.querySelector('#endBox').classList.add('show');
+                  }
+                }
+                return;
+              }
+
+              // go through all lines
+              for (const line of answer.lines) {
+                if (seconds >= line[0]) {
+                  subtitles.textContent = line[1];
+                }
+              }
+            }, 100);
+            // remember this answer's stopwatch to stop it if another button is pressed
+            window.currentTimer = timer;
+          });
+        }
+      });
+      // our own component "robot-anim"
+      // plays several animations of the model at the same time (like layers in Unity's Animator):
+      // robot StartUp (with card opening) + thruster flames, then Idle
+      AFRAME.registerComponent('robot-anim', {
+        init: function () {
+          this.mixer = null;      // three.js animation player, made when the model is loaded
+          this.playing = false;   // false = paused (until the card is found)
+          // 'model-loaded' comes when gltf-model has loaded the robot
+          this.el.addEventListener('model-loaded', () => {
+            const model = this.el.getObject3D('mesh');
+            this.mixer = new THREE.AnimationMixer(model);
+            // find a clip in the model by its name
+            const clip = (name) => THREE.AnimationClip.findByName(model.animations, name);
+            // play a clip once and stay at the last pose
+            const playOnce = (name) => {
+              const action = this.mixer.clipAction(clip(name));
+              action.setLoop(THREE.LoopOnce);
+              action.clampWhenFinished = true;
+              action.play();
+              return action;
+            };
+            // start animation: robot + card opening are now one clip
+            this.startUp = playOnce('StartUp');
+            // thruster flames loop forever
+            this.mixer.clipAction(clip('Thruster')).play();
+            // Idle, Variaton and Talking are prepared, they start later
+            this.idle = this.mixer.clipAction(clip('Idle'));
+            this.talking = this.mixer.clipAction(clip('Talking'));
+            // second idle animation (name has a typo in the model: "Variaton")
+            this.variation = this.mixer.clipAction(clip('Variaton'));
+            this.variation.setLoop(THREE.LoopOnce);
+            this.variation.clampWhenFinished = true;
+            this.idleLoops = 0; // how many times Idle has played in a row
+            this.idleTarget = 2 + Math.floor(Math.random() * 3); // Variaton after 2, 3 or 4 rounds
+            this.current = this.startUp; // the robot animation that runs now
+            this.startUpDone = false;
+            // 'finished' comes when a "play once" clip has ended
+            this.mixer.addEventListener('finished', (event) => {
+              if (event.action === this.startUp) {
+                this.startUpDone = true;
+                // a question was asked during StartUp: talk now, otherwise Idle
+                this.switchTo(this.wantTalking ? this.talking : this.idle);
+              }
+              // Variaton is over: back to the normal Idle
+              // (only if the robot didn't start talking in the meantime)
+              if (event.action === this.variation && this.current === this.variation) {
+                this.idleLoops = 0;
+                // new random number of rounds for the next time
+                this.idleTarget = 2 + Math.floor(Math.random() * 3);
+                this.switchTo(this.idle);
+              }
+            });
+            // 'loop' comes every time a repeating clip starts again
+            this.mixer.addEventListener('loop', (event) => {
+              if (event.action === this.idle && this.current === this.idle) {
+                this.idleLoops++;
+                // after 2-4 rounds of Idle (about 8-16 s): play Variaton once
+                if (this.idleLoops >= this.idleTarget) {
+                  this.switchTo(this.variation);
+                }
+              }
+            });
+          });
+        },
+        // soft change from the current robot animation to another one (0.5 seconds)
+        switchTo: function (action) {
+          action.reset().play();
+          this.current.crossFadeTo(action, 0.5, false);
+          this.current = action;
+        },
+        // called when an answer or the hello starts
+        startTalking: function () {
+          this.wantTalking = true;
+          // StartUp still running: Talking starts after it (see 'finished')
+          // already talking (switched to another answer): just keep talking
+          if (!this.startUpDone || this.current === this.talking) {
+            return;
+          }
+          this.switchTo(this.talking);
+        },
+        // called when an answer or the hello is over
+        stopTalking: function () {
+          this.wantTalking = false;
+          if (!this.startUpDone || this.current !== this.talking) {
+            return;
+          }
+          this.switchTo(this.idle);
+        },
+        // tick runs every frame (like Update in Unity), timeDelta = milliseconds since the last frame
+        tick: function (time, timeDelta) {
+          if (this.mixer && this.playing) {
+            this.mixer.update(timeDelta / 1000); // three.js wants seconds
+          }
+        }
+      });
+      // our own component "card-hint"
+      // hides the start hint when 8th Wall finds the card, shows it again when the card is out of the view
+      AFRAME.registerComponent('card-hint', {
+        init: function () {
+          // this.el is the scene, 8th Wall sends "xrimagefound" to it when it sees the card
+          this.el.addEventListener('xrimagefound', () => {
+            document.querySelector('#hint').classList.remove('show');
+            // the card is found, play the robot animation (speed = 1)
+            document.querySelector('#robot').components['robot-anim'].playing = true;
+          });
+          // 8th Wall sends "xrimagelost" when the card is out of the view, show the hint again
+          this.el.addEventListener('xrimagelost', () => {
+            const hint = document.querySelector('#hint');
+            hint.textContent = 'Card lost - point your camera at the card again';
+            hint.classList.add('show');
+            // the card is lost, pause the robot animation
+            document.querySelector('#robot').components['robot-anim'].playing = false;
+          });
+        }
+      });
+      // onboarding
+      const onboardingDelay = 3; // seconds after the card is found until the robot speaks
+      const buttonsDelay = 11;    // seconds after the card is found until the buttons appear
+      // what the robot says, same format as the answers
+      const onboarding = {
+        duration: 12.8,
+        lines: [
+          [0, "Hi there, and welcome!"],
+          [1.9, "I'm your little guide to the Immersive Technologies degree program at HSLU!"],
+          [6.4, "Ready to learn more?"],
+          [7.8, "Just tap on any of the questions below,"],
+          [10, "and I'll gladly tell you everything I know."]
+        ]
+      };
+      // shows the buttons and lets them be tapped
+      function showButtons() {
+        document.querySelector('#card').setAttribute('visible', true);
+        window.buttonsReady = true;
+      }
+      // plays the hello with subtitles (like an answer, but without a button)
+      function playOnboarding() {
+        // a button was already pressed: skip the hello
+        if (window.currentButton) {
+          return;
+        }
+        window.onboardingPlaying = true;
+        document.querySelector('#robot').components['robot-anim'].startTalking();
+        const audio = document.querySelector('#audio-onboarding');
+        audio.currentTime = 0;
+        audio.volume = 1;
+        // if the browser blocks the sound, do nothing (the subtitles still run)
+        audio.play().catch(() => {});
+        window.currentAudio = audio;
+
+        const subtitles = document.querySelector('#subtitles');
+        subtitles.textContent = onboarding.lines[0][1];
+        subtitles.classList.add('show');
+
+        const startTime = Date.now();
+        const timer = setInterval(() => {
+          const seconds = (Date.now() - startTime) / 1000;
+          // the hello is over: stop the timer, hide the subtitles
+          if (seconds >= onboarding.duration) {
+            clearInterval(timer);
+            subtitles.classList.remove('show');
+            window.onboardingPlaying = false;
+            document.querySelector('#robot').components['robot-anim'].stopTalking();
+            return;
+          }
+          for (const line of onboarding.lines) {
+            if (seconds >= line[0]) {
+              subtitles.textContent = line[1];
+            }
+          }
+        }, 100);
+        // remember the stopwatch, so a button can stop the hello
+        window.currentTimer = timer;
+      }
+      // our own component "onboarding"
+      // only the FIRST time the card is found: start the hello and the buttons
+      AFRAME.registerComponent('onboarding', {
+        init: function () {
+          let started = false;
+          this.el.addEventListener('xrimagefound', () => {
+            if (started) {
+              return; // card found again later: no second hello
+            }
+            started = true;
+            // setTimeout waits, then runs the function once (time in milliseconds)
+            setTimeout(playOnboarding, onboardingDelay * 1000);
+            setTimeout(showButtons, buttonsDelay * 1000);
+          });
+        }
+      });
+      // our own component "skybox"
+      AFRAME.registerComponent('skybox', {
+        schema: {
+          src: {type: 'string'}
+        },
+        init: function () {
+          // this.el is the scene
+          const sceneEl = this.el;
+          // load the picture
+          new THREE.TextureLoader().load(this.data.src, function (texture) {
+            // tell three.js that the picture is 360 degrees
+            texture.mapping = THREE.EquirectangularReflectionMapping;
+            // read the colors correctly
+            texture.encoding = THREE.sRGBEncoding;
+            // use it for light and reflections
+            sceneEl.object3D.environment = texture; 
+          }); 
+        }
+      });
+      // our own component "loading-logo"
+      // hides the HSLU logo when the loading screen is gone
+      AFRAME.registerComponent('loading-logo', {
+        init: function () {
+          const hide = () => {
+            document.querySelector('#hsluLogo').style.display = "none";
+            };
+            this.el.addEventListener('realityready', hide);
+            this.el.addEventListener('camerastatuschange', (event) => {
+              if (event.detail.status === 'failed') {
+                hide();
+              }
+            });
+        }
+      });
+      // our own component "camera-info"
+      // shows our explanation when the user does not allow the camera
+      AFRAME.registerComponent('camera-info', {
+        init: function () {
+          this.el.addEventListener('camerastatuschange', (event) => {
+            if (event.detail.status === 'failed') {
+              // wait a little, 8th Wall needs time to build its error screen
+              setTimeout(() => {
+                const info = document.querySelector('#cameraInfo');
+                // 8th Wall has several screens in the page and hides the ones it doesn't need:
+                // Android steps, iPhone (Safari) steps, and "Open in Browser" (e.g. Brave)
+                const screenIds = ['#cameraPermissionsErrorAndroid', '#cameraPermissionsErrorApple', '#copyLinkViewAndroid', '#linkOutViewAndroid'];
+                let errorScreen = null;
+                // like foreach in C#: check every screen, keep the one that is NOT hidden
+                for (const id of screenIds) {
+                  const screen = document.querySelector(id);
+                  if (screen && !screen.classList.contains('hidden')) {
+                    errorScreen = screen;
+                  }
+                }
+                // iPhone + a browser 8th Wall doesn't know (e.g. Brave):
+                // 8th Wall shows "Start AR", which only works on Android, so we show its iPhone camera screen instead (the one Safari gets)
+                const isIphone = /iPhone|iPad/.test(navigator.userAgent);
+                if (isIphone && errorScreen && (errorScreen.id === 'linkOutViewAndroid' || errorScreen.id === 'copyLinkViewAndroid')) {
+                  errorScreen.classList.add('hidden');
+                  const apple = document.querySelector('#cameraPermissionsErrorApple');
+                  apple.classList.remove('hidden');
+                  // browser name for "Ensure camera access is allowed in ... app settings"
+                  const device = XR8.XrDevice.deviceEstimate();
+                  apple.querySelector('.wk-app-name').textContent = device.browser.inAppBrowser || device.browser.name || 'your browser';
+                  errorScreen = apple;
+                }
+                if (errorScreen) {
+                  // Android: heading "Let's enable your camera"
+                  const header = errorScreen.querySelector('.loading-error-header');
+                  // iPhone: text "Reload the page and enable camera access"
+                  const appleMessage = errorScreen.querySelector('#cameraPermissionsErrorAppleMessage');
+                  // Brave & co: box with "Open in Browser to view AR"
+                  const textBox = errorScreen.querySelector('.error-text-container');
+                  if (header) {
+                    header.after(info); // our line right under the heading
+                  } else if (appleMessage) {
+                    appleMessage.before(info); // our line right above the iPhone text
+                  } else if (textBox) {
+                    textBox.prepend(info); // our line at the top of the box
+                  } else {
+                    errorScreen.prepend(info); // nothing found: at the top
+                  }
+                  info.classList.add('show');
+                }
+              }, 500);
+            }
+          })
+        }
+      })
+    </script>
+    <style>#subtitles,#hint{color:#fff;text-align:center;opacity:0;pointer-events:none;z-index:5;background:#000;border-radius:8px;padding:10px 16px;font-family:sans-serif;font-size:18px;transition:opacity .5s;position:fixed;bottom:40px;left:16px;right:16px}#subtitles.show,#hint.show{opacity:.8}#hint{top:50%;bottom:auto;transform:translateY(-50%)}img#loadImage{width:10em;height:10em;margin-top:-5em;margin-left:-5em;transform:none}#loadBackground{background-color:#fff!important}img#loadImage:not([src*=robot-loading]){visibility:hidden}body:not(:has(img#loadImage[src*=robot-loading])) #hsluLogo{visibility:hidden}#hsluLogo{z-index:801;pointer-events:none;width:10em;position:fixed;top:calc(50% + 5em);left:50%;transform:translate(-50%)}#cameraInfo.show{display:block}div#cameraPermissionsErrorAndroid,div#cameraPermissionsErrorApple{overflow-y:auto}#cameraInfo{color:#fff;text-align:center;margin:0 0 16px;font-family:Nunito,sans-serif;font-size:2.5vh;display:none}#endBox{color:#fff;text-align:center;z-index:5;background:#000;border-radius:8px;padding:10px 16px;font-family:sans-serif;font-size:18px;display:none;position:fixed;bottom:40px;left:16px;right:16px}#endBox.show{display:block}#endBox a{color:#000;background:#fff;border-radius:8px;min-height:44px;margin-top:4px;padding:0 24px;line-height:44px;text-decoration:none;display:inline-block}#muteButton{opacity:.8;z-index:5;background:#000;border:none;border-radius:50%;width:48px;height:48px;padding:8px;position:fixed;top:16px;right:16px}#muteButton img{width:100%;height:100%;display:block}#muteButton.pulse{animation:1.5s ease-in-out infinite mute-pulse}@keyframes mute-pulse{0%,to{transform:scale(1);box-shadow:0 0 #77c5d800}50%{transform:scale(1.15);box-shadow:0 0 12px 6px #77c5d8cc}}</style>
+  </head>
+  <body>
+  <!-- xrweb enables AR using 8th Wall (camera and tracking) -->
+  <!-- xrextras-loading shows a loading screen until the camera starts -->
+  <!-- gltf-model dracoDecoderPath: needed to open compressed models -->
+  <a-scene card-hint onboarding loading-logo camera-info xrextras-almost-there xrextras-runtime-error skybox="src: skybox.jpg" xrextras-loading="loadImage: #robotLoadingImage; loadAnimation: none; loadBackgroundColor: #FFFFFF; cameraBackgroundColor: #FFFFFF" xrweb="disableWorldTracking: true" gltf-model="dracoDecoderPath: https://www.gstatic.com/draco/v1/decoders/;">
+    <!-- a-assets loads the model before the scene starts -->
+    <a-assets>
+      <a-asset-item id="robotModel" src="models/robot-in-front.glb"></a-asset-item>
+      <!-- loading logo (animated gif) -->
+       <img id="robotLoadingImage" src="robot-loading.gif">
+    </a-assets>
+    <!-- raycaster lets the camera detect taps on objects with class "cantap" -->
+    <!-- cursor turns a hit of the ray into a click event -->
+    <!-- rayOrigin: mouse means that the ray starts where you click or tap -->
+    <!-- fuse: false means that a button won't be clicked accidentally -->
+    <a-camera raycaster="objects: .cantap" cursor="fuse: false; rayOrigin: mouse"></a-camera>
+    <!-- ambient light lights the whole scene evenly -->
+    <a-light type="ambient" intensity="0.2"></a-light>
+    <!-- content appears when the camera finds the card image -->
+      <xrextras-named-image-target id="cardTarget" name="card">
+      <!-- robot-anim: our own component, plays the robot's and the card's start animations together -->
+      <!-- the model has its own 3D card (20 x 14.8 cm, like the printed one) -->
+      <a-entity id="robot" robot-anim gltf-model="#robotModel" position="0 0 0.03" rotation="0 90 0" scale="5 5 5">
+      </a-entity>
+      <!-- the buttons are on the card, hidden at the start -->
+      <a-entity id="card" position="0 0 0.07" visible="false">
+        <!-- question button is a child of the card, so its position is relative to the card -->
+        <!-- 0.02 puts the button right in front of the card -->
+        <a-plane id="button-what-is-immersive" class="cantap" question-button
+                width="0.65" height="0.2"
+                position="0 0.345 0.02"
+                color="white"
+                text="value: What are Immersive Technologies?; color: black; align: center; wrapCount: 20">
+        </a-plane>
+        <a-plane id="button-where-used" class="cantap" question-button
+                width="0.65" height="0.2"
+                position="0 0.115 0.02"
+                color="white"
+                text="value: Where are Immersive Technologies used?; color: black; align: center; wrapCount: 20">
+        </a-plane>
+        <a-plane id="button-what-learn" class="cantap" question-button
+                width="0.65" height="0.2"
+                position="0 -0.115 0.02"
+                color="white"
+                text="value: What will I learn?; color: black; align: center; wrapCount: 20">
+        </a-plane>
+        <a-plane id="button-how-study" class="cantap" question-button
+                width="0.65" height="0.2"
+                position="0 -0.345 0.02"
+                color="white"
+                text="value: How can I study?; color: black; align: center; wrapCount: 20">
+        </a-plane>
+      </a-entity>
+      </xrextras-named-image-target>
+  </a-scene>
+  <!-- subtitles filled and shown by the buttons -->
+  <div id="subtitles"></div>
+  <!-- end box: shown after all 4 questions -->
+  <div id="endBox">
+    <p>Thanks for your questions!</p>
+    <!-- target="_blank" opens the website in a new tab, the AR stays open -->
+    <a href="https://www.hslu.ch/en/lucerne-school-of-information-technology/degree-programs/bachelor/immersive-technologies/" target="_blank" rel="noopener">Find out more</a>
+  </div>
+  <!-- robot voice: one audio per button -->
+  <!-- preload="auto" loads the sound early, so it starts without delay -->
+  <audio id="audio-what-is-immersive" src="audio/what-is-immersive.mp3" preload="auto"></audio>
+  <audio id="audio-where-used" src="audio/where-used.mp3" preload="auto"></audio> 
+  <audio id="audio-what-learn" src="audio/what-learn.mp3" preload="auto"></audio>
+  <audio id="audio-how-study" src="audio/how-study.mp3" preload="auto"></audio>
+  <audio id="audio-onboarding" src="audio/onboarding.mp3" preload="auto"></audio> 
+  <audio id="audio-call-to-action" src="audio/call-to-action.mp3" preload="auto"></audio>
+  <div id="hint" class="show">Point your camera at the card</div>
+  <img id="hsluLogo" src="hslu-logo.svg" alt="HSLU">
+<p id="cameraInfo">This is an AR experience</p>
+<!-- mute button in the top right corner -->
+<!-- class="pulse": the button pulses until the user taps it the first time -->
+<button id="muteButton" class="pulse" aria-label="Sound on">
+  <img id="muteIcon" src="sound-off.svg" alt="">
+</button>
+<script>
+    // true = sound is OFF at the start, the user turns it on with this button
+  let isMuted = true;
+  const muteButton = document.querySelector('#muteButton');
+  const muteIcon = document.querySelector('#muteIcon');
+  // mute all sounds right away
+  document.querySelectorAll('audio').forEach((audio) => {
+    audio.muted = true;
+  });
+
+  muteButton.addEventListener('click', () => {
+    isMuted = !isMuted;
+    // mute or unmute every audio on the page
+    document.querySelectorAll('audio').forEach((audio) => {
+      audio.muted = isMuted;
+    });
+    muteIcon.src = isMuted ? 'sound-off.svg' : 'sound-on.svg';
+    muteButton.setAttribute('aria-label', isMuted ? 'Sound on' : 'Sound off');
+    // the user found the button: stop pulsing
+    muteButton.classList.remove('pulse');
+  });
+  </script>
+</body>
+</html>

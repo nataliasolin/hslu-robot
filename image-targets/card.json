@@ -6,11 +6,11 @@
   "properties": {
     "left": 0,
     "top": 0,
-    "width": 1772,
-    "height": 2362,
+    "width": 3496,
+    "height": 4661,
     "isRotated": false,
-    "originalWidth": 1772,
-    "originalHeight": 2362
+    "originalWidth": 3496,
+    "originalHeight": 4661
   },
   "resources": {
     "originalImage": "card_original.png",
@@ -18,6 +18,6 @@
     "thumbnailImage": "card_thumbnail.png",
     "luminanceImage": "card_luminance.png"
   },
-  "created": 1795032499866,
-  "updated": 1795032499866
+  "created": 1797348024076,
+  "updated": 1797348024076
 }
